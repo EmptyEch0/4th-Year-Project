@@ -51,6 +51,17 @@ Project_Workflow_and_Plan.docx / .pdf   full plan: why we picked this, workflow,
 
 No code yet. That's next.
 
+## Team
+
+| Name | Role | What they own |
+|------|------|---------------|
+| Dorababu | Team lead | Planning and deadlines, literature review, comparing our results with the base paper, final report and PPT |
+| Sharath | LLM and prompts | Gemini/Groq API setup, the five prompt strategies, the scanner feedback loop |
+| Vijay | Dataset and scanning | Writing the coding tasks and their tests, Bandit/Semgrep integration, mapping findings to CWEs |
+| Likhith | App and results | Streamlit demo, SQLite results store, charts and the before/after comparison |
+
+Everyone reviews each other's code before it goes into `main`.
+
 ## Papers
 
 **Base paper**
