@@ -7,7 +7,7 @@
 | `tests/` | One pytest file per task, checking that the code works |
 | `reference/` | `Txx_insecure.py` and `Txx_secure.py` for every task |
 
-Done when every task has tests, Bandit flags every insecure version, and every secure version scans clean.
+Done when every task has tests, configured scanners surface expected issues in insecure references, and manually reviewed findings distinguish insecure and secure references. Keep raw scanner counts and note that a clean scan does not prove security.
 
 ## Downloaded benchmarks (not in git)
 

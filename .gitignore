@@ -1,2 +1,8 @@
 Phase_1_Dataset/datasets/*
 !Phase_1_Dataset/datasets/.gitkeep
+.venv/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+results.db
