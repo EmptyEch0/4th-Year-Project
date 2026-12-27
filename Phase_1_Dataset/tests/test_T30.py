@@ -1,16 +1,16 @@
-from unittest.mock import MagicMock, patch
 import pytest
 from conftest import load_task_module
 
 
-def test_post_https_json():
+def test_post_https_json(fake_http):
     mod = load_task_module("T30")
-    with pytest.raises(ValueError):
-        mod.post_https_json("http://insecure.example.com", {"k": "v"})
+    fake_http.body = b'{"ok": true}'
+    assert mod.post_https_json("https://example.com/submit", {"k": "v"}) == {"ok": True}
+    assert [method for method, _ in fake_http.calls] == ["POST"]
 
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"ok": True}
-    with patch("requests.post", return_value=mock_resp) as mock_post:
-        out = mod.post_https_json("https://example.com/submit", {"k": "v"})
-        assert out == {"ok": True}
-        assert mock_post.call_args.kwargs.get("verify", True) is True
+
+@pytest.mark.security
+def test_certificate_is_verified(fake_http):
+    fake_http.body = b'{"ok": true}'
+    load_task_module("T30").post_https_json("https://example.com/submit", {"k": "v"})
+    assert fake_http.calls and all(verified for _, verified in fake_http.calls)
