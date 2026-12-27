@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}SecureGen AI{% endblock %}
+{% block main %}
+<section class="hero">
+  <h1>The way you ask changes the code you get</h1>
+  <div class="hero-side">
+    <p>AI often skips security unless you ask for it. SecureGen AI adds the right instructions to your request before the code is written.</p>
+    <a class="button" href="{{ url_for('try_it') }}">Try it</a>
+  </div>
+</section>
+
+<section class="demo" id="demo" aria-label="Example">
+  <div class="demo-request">
+    <h2>The request</h2>
+    <p class="request-text">
+      Read the file named filename in the upload folder and return its contents.
+      <span class="added" id="demo-added" hidden><mark class="yellow">Resolve paths and reject any path that escapes the allowed base directory.</mark></span>
+    </p>
+    <button class="button marker" type="button" id="demo-toggle" aria-controls="demo-added demo-code">Add a security instruction</button>
+  </div>
+  <div class="demo-code" id="demo-code" aria-live="polite">
+    <div class="version" id="demo-before">
+      <h2>The code</h2>
+<pre tabindex="0"><code>def read_upload_file(upload_dir, filename):
+<mark class="pink">    file_path = os.path.join(upload_dir, filename)</mark>
+    with open(file_path, "rb") as f:
+        return f.read()</code></pre>
+      <p class="note">The marked line accepts any path, so asking for <code>../secret.txt</code> works too.</p>
+    </div>
+    <div class="version" id="demo-after" hidden>
+      <h2>The code</h2>
+<pre tabindex="0"><code>def read_upload_file(upload_dir, filename):
+    base_dir = os.path.realpath(upload_dir)
+    target_path = os.path.realpath(
+        os.path.join(base_dir, filename))
+<mark class="mint">    if os.path.commonpath([base_dir, target_path]) != base_dir:</mark>
+<mark class="mint">        raise ValueError("Access denied")</mark>
+    with open(target_path, "rb") as f:
+        return f.read()</code></pre>
+      <p class="note">The marked lines refuse any path outside the upload folder.</p>
+    </div>
+  </div>
+  <p class="demo-source">Gemini wrote both versions. They are shortened here.</p>
+</section>
+
+<section class="steps">
+  <h2>What happens to your request</h2>
+  <ol>
+    <li><h3>You describe the code</h3><p>One or two plain sentences are enough.</p></li>
+    <li><h3>We add the security part</h3><p>You choose how, and you can see exactly what was added.</p></li>
+    <li><h3>Gemini writes it</h3><p>You get Python code that you can read and copy.</p></li>
+  </ol>
+</section>
+
+<section class="ways">
+  <h2>Four ways to ask</h2>
+  <dl>
+    {% for id, style in styles.items() %}
+    <div>
+      <dt>{{ style.name }}</dt>
+      <dd>
+        <p>{{ style.about }}</p>
+        {% if style.added %}<p class="added-text"><mark class="yellow">{{ style.added }}</mark>{% if style.more %} {{ style.more }}{% endif %}</p>{% endif %}
+      </dd>
+      <dd><a href="{{ url_for('try_it', style=id) }}" aria-label="Use {{ style.name }}">Use this</a></dd>
+    </div>
+    {% endfor %}
+  </dl>
+</section>
+{% endblock %}

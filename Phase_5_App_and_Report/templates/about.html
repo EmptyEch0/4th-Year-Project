@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}About - SecureGen AI{% endblock %}
+{% block main %}
+<h1 class="page-title">About the project</h1>
+<div class="prose">
+  <p>People copy a lot of code from AI assistants, and some of it has security problems such as SQL injection or passwords written into the code. SecureGen AI looks at one simple question: how much of that can be fixed just by asking differently?</p>
+  <p>No AI model is trained or changed. Only the request is.</p>
+  <h2>Before you use the code</h2>
+  <p>A better request makes safe code more likely, but it can't promise it. Always read and test the code yourself.</p>
+</div>
+<section class="team">
+  <h2>Team</h2>
+  <dl>
+    {% for name, role, work in [
+      ('Dorababu', 'Team lead', 'Planning, literature review and the final report'),
+      ('Sharath', 'AI and prompts', 'The prompts and the connection to the AI models'),
+      ('Vijay', 'Dataset and scanning', 'The coding tasks, their tests and the security scanners'),
+      ('Likhith', 'App and data', 'This website and the project database'),
+    ] %}
+    <div><dt>{{ name }}</dt><dd><strong>{{ role }}</strong></dd><dd>{{ work }}</dd></div>
+    {% endfor %}
+  </dl>
+</section>
+<section class="prose">
+  <h2>Based on</h2>
+  <p>S. S. Aldosari and L. S. Aldawsari, <a href="https://doi.org/10.1016/j.scico.2026.103446">Securing LLM code generation: Leveraging prompt engineering to mitigate vulnerabilities across models and languages</a>, Science of Computer Programming, 2026.</p>
+  <p><a href="https://github.com/EmptyEch0/4th-Year-Project">Source code on GitHub</a></p>
+</section>
+{% endblock %}

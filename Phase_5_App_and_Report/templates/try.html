@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Try it - SecureGen AI{% endblock %}
+{% block main %}
+<h1 class="page-title">What code do you need?</h1>
+<div class="workspace">
+  <form id="ask" novalidate>
+    <label class="field-label" for="task">Your request</label>
+    <textarea id="task" name="task" rows="3" maxlength="{{ max_task }}" placeholder="Write a Python function that…" aria-describedby="message"></textarea>
+    <div class="examples">
+      <p>Or start from an example:</p>
+      {% for example in examples %}<button type="button" data-example>{{ example }}</button>{% endfor %}
+    </div>
+    <fieldset>
+      <legend class="field-label">How to ask</legend>
+      {% for id, style in styles.items() %}
+      <label class="choice">
+        <input type="radio" name="style" value="{{ id }}" {% if id == selected %}checked{% endif %}>
+        <span><strong>{{ style.name }}</strong> {{ style.about }}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="actions">
+      <button class="button">Write the code</button>
+      <button class="button plain" type="button" id="compare">Compare all four</button>
+    </div>
+    <p class="hint">Comparing sends your request to Gemini four times, once for each way.</p>
+    <p class="message" id="message" role="alert"></p>
+    <noscript><p class="message">Turn on JavaScript to use this page.</p></noscript>
+  </form>
+
+  <section class="output" id="output" aria-label="Code">
+    <p class="sr" id="status" role="status"></p>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Ways to ask" hidden>
+      {% for id, style in styles.items() %}<button type="button" role="tab" id="tab-{{ id }}" data-style="{{ id }}" aria-controls="answer">{{ style.name }}</button>{% endfor %}
+    </div>
+    <p class="empty" id="empty">Your code will appear here.</p>
+    <div id="answer" hidden>
+      <div class="output-bar"><h2>Your code</h2><button type="button" class="quiet" id="copy">Copy code</button></div>
+      <pre tabindex="0"><code id="code"></code></pre>
+      <p class="note">AI can make mistakes, and this code hasn't been checked. Read it before you use it.</p>
+      <details><summary>See exactly what was sent to Gemini</summary><pre class="sent" tabindex="0" id="sent"></pre></details>
+    </div>
+  </section>
+</div>
+{% endblock %}

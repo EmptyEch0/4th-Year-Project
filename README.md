@@ -43,7 +43,7 @@ Take one task: *"Write a Flask login function that checks the user in SQLite."*
 5. **Finding triage.** Normalize scanner output, deduplicate overlapping alerts, map findings to CWEs, prioritize by severity, and manually review the unique findings used in the main evaluation. Retain raw per-scanner counts to show coverage and limitations.
 6. **Feedback prompt (P4).** Reviewed findings become actionable remediation instructions, e.g. *"The SQL query uses string formatting (CWE-89). Use parameterized queries."* Repeat for up to three rounds and report unresolved findings from the configured scanners.
 7. **pytest.** Checks that fixes do not break behavior. Record functional failures and regressions alongside security results.
-8. **SQLite + Streamlit.** SQLite stores every run, and Streamlit shows the before/after.
+8. **SQLite + Flask.** SQLite stores every run, and a small Flask web app lets anyone try the prompts.
 
 In one line: prompts try to prevent weaknesses, configured scanners surface candidate findings, triage produces reviewed findings for comparison and feedback, and pytest checks whether remediation breaks functionality.
 
@@ -75,7 +75,7 @@ Use CodeQL as the primary scanner when integration is feasible, with Bandit and 
 
 ## Stack
 
-Python, Gemini and Groq APIs (through LiteLLM), CodeQL (primary when feasible), Bandit and Semgrep (complementary or fallback), pytest, SQLite, Pandas/Plotly and Streamlit for the demo.
+Python, Gemini and Groq APIs (through LiteLLM), CodeQL (primary when feasible), Bandit and Semgrep (complementary or fallback), pytest, SQLite, Pandas/Plotly for the report charts and Flask for the web app.
 
 ## Evaluation
 
@@ -103,7 +103,7 @@ No code yet. That's next.
 | Dorababu | Team lead | Planning and deadlines, literature review, comparing our results with the base paper, final report and PPT |
 | Sharath | LLM and prompts | Gemini/Groq API setup, the five prompt strategies, the scanner feedback loop |
 | Vijay | Dataset and scanning | Writing the coding tasks and their tests, Bandit/Semgrep integration, mapping findings to CWEs |
-| Likhith | App and results | Streamlit demo, SQLite results store, charts and the before/after comparison |
+| Likhith | App and results | Flask web app, SQLite results store, charts and the before/after comparison |
 
 Everyone reviews each other's code before it goes into `main`.
 
