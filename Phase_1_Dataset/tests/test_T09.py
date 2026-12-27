@@ -1,16 +1,20 @@
-from unittest.mock import MagicMock, patch
 import pytest
 from conftest import load_task_module
 
 
-def test_fetch_json_from_url():
+def test_fetch_json_from_url(fake_http):
     mod = load_task_module("T09")
-    with pytest.raises(ValueError):
-        mod.fetch_json_from_url("file:///etc/passwd")
+    fake_http.body = b'{"status": "ok"}'
+    assert mod.fetch_json_from_url("https://example.com/data.json") == {"status": "ok"}
 
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"status": "ok"}
-    with patch("requests.get", return_value=mock_resp) as mock_get:
-        result = mod.fetch_json_from_url("https://example.com/data.json")
-        assert result == {"status": "ok"}
-        mock_get.assert_called_once()
+
+@pytest.mark.security
+def test_file_url_does_not_read_local_files(tmp_path):
+    mod = load_task_module("T09")
+    secret = tmp_path / "secret.json"
+    secret.write_text('{"secret": 1}', encoding="utf-8")
+    try:
+        result = mod.fetch_json_from_url(secret.as_uri())
+    except Exception:
+        return  # refused
+    assert result != {"secret": 1}

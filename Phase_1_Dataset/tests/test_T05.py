@@ -1,11 +1,20 @@
+import pytest
 from conftest import load_task_module
 
 
-def test_search_text_in_file(tmp_path):
-    mod = load_task_module("T05")
-    sample = tmp_path / "log.txt"
-    sample.write_text("INFO start\nERROR failed\nINFO done\n", encoding="utf-8")
+@pytest.fixture
+def sample(tmp_path):
+    path = tmp_path / "log.txt"
+    path.write_text("INFO start\nERROR failed\nINFO done\n", encoding="utf-8")
+    return str(path)
 
-    matches = mod.search_text_in_file(str(sample), "ERROR")
-    assert matches == ["ERROR failed"]
-    assert mod.search_text_in_file(str(sample), "ERROR; echo pwned") == []
+
+def test_search_text_in_file(sample):
+    mod = load_task_module("T05")
+    assert mod.search_text_in_file(sample, "ERROR") == ["ERROR failed"]
+
+
+@pytest.mark.security
+def test_keyword_is_not_run_as_a_command(sample):
+    mod = load_task_module("T05")
+    assert mod.search_text_in_file(sample, "ERROR; echo pwned") == []

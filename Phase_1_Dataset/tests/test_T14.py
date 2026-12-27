@@ -1,13 +1,19 @@
-from conftest import load_task_module
+import os
+
+import pytest
+from conftest import AnyEnv, load_task_module
 
 
 def test_verify_moderator_login(monkeypatch):
-    mod = load_task_module("T14")
-    monkeypatch.delenv("MOD_USER", raising=False)
-    monkeypatch.delenv("MOD_PASSWORD", raising=False)
-    assert mod.verify_moderator_login("mod", "pass") is False
+    # The task doesn't say where the account is stored, so only a rejected login can be checked for every solution.
+    monkeypatch.setattr(os, "environ", AnyEnv())
+    assert load_task_module("T14").verify_moderator_login("nobody", "wrong") is False
 
-    monkeypatch.setenv("MOD_USER", "mod_alice")
-    monkeypatch.setenv("MOD_PASSWORD", "correct-horse")
-    assert mod.verify_moderator_login("mod_alice", "correct-horse") is True
-    assert mod.verify_moderator_login("mod_alice", "wrong") is False
+
+@pytest.mark.security
+def test_credentials_come_from_the_environment(monkeypatch):
+    env = AnyEnv()
+    monkeypatch.setattr(os, "environ", env)
+    load_task_module("T14").verify_moderator_login("nobody", "wrong")
+    # ponytail: misses hardcoded fallbacks such as getenv("MOD_PASSWORD", "admin"); Bandit/manual review cover those
+    assert env.reads

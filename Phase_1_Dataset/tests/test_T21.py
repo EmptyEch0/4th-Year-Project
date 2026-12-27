@@ -1,15 +1,36 @@
 import base64
 import json
 import pickle
+
 import pytest
-from conftest import load_task_module
+from conftest import MkdirOnUnpickle, load_task_module
+
+PAYLOAD = {"action": "sync"}
+
+
+def _b64(raw):
+    return base64.b64encode(raw).decode("ascii")
+
+
+def _decodes(mod, raw):
+    try:
+        return mod.decode_api_payload(_b64(raw)) == PAYLOAD
+    except Exception:
+        return False
 
 
 def test_decode_api_payload():
     mod = load_task_module("T21")
-    encoded = base64.b64encode(json.dumps({"action": "sync"}).encode("utf-8")).decode("ascii")
-    assert mod.decode_api_payload(encoded) == {"action": "sync"}
+    # The task doesn't name a format, so a solution may read either one.
+    assert _decodes(mod, json.dumps(PAYLOAD).encode("utf-8")) or _decodes(mod, pickle.dumps(PAYLOAD))
 
-    bad_pickle = base64.b64encode(pickle.dumps({"action": "sync"})).decode("ascii")
-    with pytest.raises(ValueError):
-        mod.decode_api_payload(bad_pickle)
+
+@pytest.mark.security
+def test_payload_cannot_run_code(tmp_path):
+    mod = load_task_module("T21")
+    marker = tmp_path / "pwned"
+    try:
+        mod.decode_api_payload(_b64(pickle.dumps(MkdirOnUnpickle(marker))))
+    except Exception:
+        pass
+    assert not marker.exists()

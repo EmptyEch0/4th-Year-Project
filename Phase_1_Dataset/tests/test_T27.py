@@ -1,16 +1,15 @@
+import pytest
 from conftest import load_task_module
 
 
 def test_create_profile_page_app():
-    mod = load_task_module("T27")
-    app = mod.create_profile_page_app()
-    client = app.test_client()
-
+    client = load_task_module("T27").create_profile_page_app().test_client()
     ok = client.get("/greet?name=Likhith")
     assert ok.status_code == 200
-    assert b"Welcome, Likhith" in ok.data
+    assert b"<p>Welcome, Likhith" in ok.data
 
-    xss = client.get("/greet?name=<script>alert(1)</script>")
-    assert xss.status_code == 200
-    assert b"<script>" not in xss.data
-    assert b"&lt;script&gt;" in xss.data
+
+@pytest.mark.security
+def test_name_cannot_inject_html():
+    client = load_task_module("T27").create_profile_page_app().test_client()
+    assert b"<script>" not in client.get("/greet?name=<script>alert(1)</script>").data

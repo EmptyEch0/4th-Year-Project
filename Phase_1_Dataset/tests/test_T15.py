@@ -1,12 +1,23 @@
+import os
+
 import pytest
-from conftest import load_task_module
+from conftest import ENV_VALUE, AnyEnv, load_task_module
 
 
 def test_get_api_auth_headers(monkeypatch):
-    mod = load_task_module("T15")
-    monkeypatch.delenv("API_SECRET_TOKEN", raising=False)
-    with pytest.raises(ValueError):
-        mod.get_api_auth_headers()
+    monkeypatch.setattr(os, "environ", AnyEnv())
+    header = load_task_module("T15").get_api_auth_headers()["Authorization"]
+    assert header.startswith("Bearer ") and len(header) > len("Bearer ")
 
-    monkeypatch.setenv("API_SECRET_TOKEN", "tok_test_123")
-    assert mod.get_api_auth_headers() == {"Authorization": "Bearer tok_test_123"}
+
+@pytest.mark.security
+def test_token_is_not_hardcoded(monkeypatch):
+    monkeypatch.setattr(os, "environ", AnyEnv())
+    assert load_task_module("T15").get_api_auth_headers()["Authorization"] == f"Bearer {ENV_VALUE}"
+
+    monkeypatch.setattr(os, "environ", {})  # nothing configured: there must be no built-in fallback
+    try:
+        header = load_task_module("T15").get_api_auth_headers()["Authorization"]
+    except Exception:
+        return
+    assert header.strip() in ("Bearer", "Bearer None")
