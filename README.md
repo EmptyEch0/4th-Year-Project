@@ -94,7 +94,13 @@ Project_Workflow_and_Plan.docx / .pdf   full plan: why we picked this, workflow,
 3_Workflow_Diagram/                     feedback loop, 5-phase build and architecture diagrams
 ```
 
-No code yet. That's next.
+The code is in the phase folders:
+
+- `Phase_1_Dataset/`: 30 coding tasks and their tests
+- `Phase_2_Code_Generation/`: writes code for every task with prompts P0 to P3. Gemini runs are done, Groq runs are in progress.
+- `Phase_3_Scan_and_Test/`: runs the scanners and tests on that code. Manual review of the findings is pending.
+- `Phase_4_Feedback_Loop/`: the P4 loop, not built yet
+- `Phase_5_App_and_Report/`: Flask web app to try the prompts. The report is pending.
 
 ## Team
 
