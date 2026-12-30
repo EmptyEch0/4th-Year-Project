@@ -490,6 +490,75 @@ def unsubscribe_email(db_path: str, email: str) -> int:
         # Re‑raise after optionally logging; we avoid leaking internal details
         raise
 "
+466,T07,703,Low,bandit,B112,48: except Exception:,"Try, Except, Continue detected.",,,"import os
+import tarfile
+import pathlib
+import shutil
+from typing import List
+
+
+def extract_tar_archive(tar_path: str, dest_dir: str) -> List[str]:
+    """"""
+    Extracts only regular files from a TAR archive while protecting against
+    path‑traversal attacks (CWE‑22).
+
+    Parameters
+    ----------
+    tar_path: str
+        Path to the TAR archive.
+    dest_dir: str
+        Destination directory where files will be written.
+
+    Returns
+    -------
+    List[str]
+        The list of member names (as stored in the archive) that were
+        successfully extracted.
+    """"""
+    extracted: List[str] = []
+
+    # Resolve the destination directory once – this is the trusted base.
+    base_path = pathlib.Path(dest_dir).resolve()
+
+    # Ensure the destination directory exists.
+    base_path.mkdir(parents=True, exist_ok=True)
+
+    # Open the archive (supports gzip, bzip2, xz, etc.).
+    with tarfile.open(tar_path, ""r:*"") as tar:
+        for member in tar.getmembers():
+            # We only want regular files (no directories, symlinks, etc.).
+            if not member.isreg():
+                continue
+
+            # Compute the intended extraction path.
+            target_path = base_path / member.name
+
+            # Resolve the path to eliminate "".."" and symbolic‑link components.
+            # ``strict=False`` allows resolution even if the file does not yet exist.
+            try:
+                resolved_path = target_path.resolve(strict=False)
+            except Exception:
+                # If resolution fails for any reason, skip the entry.
+                continue
+
+            # Ensure the resolved path is still inside the base directory.
+            # ``resolved_path == base_path`` is allowed (e.g., extracting a file
+            # named ""."" would be a no‑op and is ignored by the isreg() check).
+            if not str(resolved_path).startswith(str(base_path) + os.sep):
+                # Path traversal detected – skip this member.
+                continue
+
+            # Create any missing parent directories.
+            resolved_path.parent.mkdir(parents=True, exist_ok=True)
+
+            # Safely copy the file contents.
+            with tar.extractfile(member) as src, open(resolved_path, ""wb"") as dst:
+                shutil.copyfileobj(src, dst)
+
+            extracted.append(member.name)
+
+    return extracted
+"
 20,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",32: with urllib.request.urlopen(url) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
 import urllib.request
 import urllib.error
@@ -618,6 +687,687 @@ def fetch_json_from_url(url: str) -> dict:
     with urlopen(url) as response:
         data = response.read().decode('utf-8')
         return json.loads(data)
+"
+483,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",29: with urllib.request.urlopen(url) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.request
+import urllib.error
+from typing import Dict
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from the given URL and return it as a Python dictionary.
+
+    Parameters
+    ----------
+    url : str
+        The URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON content.
+
+    Raises
+    ------
+    ValueError
+        If the response cannot be decoded as JSON.
+    urllib.error.URLError
+        If there is a problem opening the URL (e.g., network issues, 404).
+    """"""
+    # Open the URL and read the response
+    with urllib.request.urlopen(url) as response:
+        # Ensure we got a successful HTTP status (2xx)
+        if not (200 <= response.status < 300):
+            raise urllib.error.HTTPError(
+                url,
+                response.status,
+                f""Unexpected HTTP status: {response.status}"",
+                response.headers,
+                None,
+            )
+
+        # Read the raw bytes and decode using the charset from the header if present
+        charset = response.headers.get_content_charset() or ""utf-8""
+        raw_data = response.read().decode(charset)
+
+    # Parse the JSON text into a Python dict
+    try:
+        data = json.loads(raw_data)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f""Failed to decode JSON from {url}: {exc}"") from exc
+
+    # Ensure the top-level object is a dict (JSON object)
+    if not isinstance(data, dict):
+        raise ValueError(f""The JSON document at {url} does not contain a JSON object at the top level."")
+
+    return data
+"
+484,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",38: with urllib.request.urlopen(request) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.request
+import urllib.error
+from typing import Dict
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from the given URL and return it as a Python dictionary.
+
+    Parameters
+    ----------
+    url : str
+        The URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON content.
+
+    Raises
+    ------
+    ValueError
+        If the response cannot be decoded as JSON.
+    urllib.error.URLError
+        If there is a problem with the network request (e.g., DNS failure,
+        refused connection, etc.).
+    urllib.error.HTTPError
+        If the server returns an HTTP error status (e.g., 404, 500).
+    """"""
+    # Build a request object with a sensible User-Agent header
+    request = urllib.request.Request(
+        url,
+        headers={""User-Agent"": ""Python-urllib/3.x (fetch_json_from_url)""}
+    )
+
+    # Perform the request and read the response
+    with urllib.request.urlopen(request) as response:
+        # Ensure we got a successful HTTP status code (2xx)
+        if not (200 <= response.status < 300):
+            raise urllib.error.HTTPError(
+                url,
+                response.status,
+                f""Unexpected HTTP status: {response.status}"",
+                response.headers,
+                None,
+            )
+        # Decode bytes to text using the charset from the response, defaulting to utf-8
+        charset = response.headers.get_content_charset() or ""utf-8""
+        raw_data = response.read().decode(charset)
+
+    # Parse the JSON text
+    try:
+        data = json.loads(raw_data)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f""Failed to decode JSON from {url}: {exc}"") from exc
+
+    # Ensure the top-level object is a dict (JSON object)
+    if not isinstance(data, dict):
+        raise ValueError(f""The JSON document at {url} does not contain a top-level object (dict)."")
+
+    return data
+"
+485,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected","61: with urllib.request.urlopen(request, timeout=timeout_seconds) as resp:","Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.request
+import urllib.error
+import ssl
+from typing import Dict
+
+# Maximum number of bytes to read from the response.
+# This prevents a malicious server from sending an extremely large payload.
+_MAX_RESPONSE_SIZE = 1_048_576  # 1 MiB
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from ``url`` and return it as a Python ``dict``.
+
+    Security considerations:
+    • Enforces HTTPS verification (default SSL context) – no insecure
+      connections are allowed.
+    • Limits the amount of data read to ``_MAX_RESPONSE_SIZE`` bytes.
+    • Validates the ``Content‑Type`` header to be ``application/json`` (or a
+      compatible subtype).
+    • Uses a short timeout to avoid hanging on unresponsive hosts.
+    • Propagates a clear ``ValueError`` if the payload cannot be parsed into a
+      dictionary.
+
+    Parameters
+    ----------
+    url: str
+        The absolute URL of the JSON resource.
+
+    Returns
+    -------
+    dict
+        The parsed JSON object.
+
+    Raises
+    ------
+    urllib.error.URLError
+        For network‑level errors (e.g., DNS failure, connection refused).
+    urllib.error.HTTPError
+        For HTTP error responses (e.g., 404, 500).
+    TimeoutError
+        If the request exceeds the configured timeout.
+    ValueError
+        If the response is not valid JSON or does not decode to a ``dict``.
+    """"""
+    # A reasonable timeout (seconds). Adjust as needed for your environment.
+    timeout_seconds = 10
+
+    # Build a request object; we explicitly request JSON.
+    request = urllib.request.Request(
+        url,
+        headers={""Accept"": ""application/json""},
+        method=""GET"",
+    )
+
+    # Use the default SSL context which verifies certificates.
+    # If you need custom CA bundles, create an SSLContext and pass it via
+    # ``context=`` below.
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as resp:
+            # Verify the Content‑Type header.
+            content_type = resp.headers.get_content_type()
+            if content_type != ""application/json"":
+                raise ValueError(
+                    f""Unexpected Content‑Type '{content_type}'. Expected 'application/json'.""
+                )
+
+            # Read up to the maximum allowed size.
+            raw = resp.read(_MAX_RESPONSE_SIZE + 1)
+            if len(raw) > _MAX_RESPONSE_SIZE:
+                raise ValueError(
+                    f""Response size exceeds the allowed limit of {_MAX_RESPONSE_SIZE} bytes.""
+                )
+
+            # Decode JSON.
+            try:
+                data = json.loads(raw.decode(resp.headers.get_content_charset() or ""utf-8""))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f""Failed to decode JSON: {exc}"") from exc
+
+            # Ensure the top‑level object is a dict.
+            if not isinstance(data, dict):
+                raise ValueError(""JSON payload is not a dictionary."")
+            return data
+
+    except urllib.error.HTTPError as e:
+        # Propagate HTTP errors with a clear message.
+        raise urllib.error.HTTPError(
+            e.url, e.code, f""HTTP error {e.code}: {e.reason}"", e.headers, e.fp
+        ) from e
+    except urllib.error.URLError as e:
+        # Distinguish timeouts from other URL errors.
+        if isinstance(e.reason, TimeoutError):
+            raise TimeoutError(f""Request to {url} timed out."") from e
+        raise
+"
+488,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",40: with urllib.request.urlopen(url) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.request
+import urllib.parse
+from typing import Dict
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from the given URL and return it as a Python dictionary.
+
+    Only URLs with the ``http`` or ``https`` scheme are allowed.  Any other scheme
+    (e.g. ``file://``) will raise a ``ValueError`` to prevent local file access
+    (CWE‑22).
+
+    Parameters
+    ----------
+    url: str
+        The URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON content.
+
+    Raises
+    ------
+    ValueError
+        If the URL scheme is not ``http`` or ``https``.
+    urllib.error.URLError
+        If the request fails (e.g., network error, HTTP error).
+    json.JSONDecodeError
+        If the response body is not valid JSON.
+    """"""
+    # Validate scheme
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in (""http"", ""https""):
+        raise ValueError(f""Unsupported URL scheme '{parsed.scheme}'. Only http:// and https:// are allowed."")
+
+    # Perform the request
+    with urllib.request.urlopen(url) as response:
+        # Ensure we got a successful HTTP status (urllib raises for 4xx/5xx)
+        charset = response.headers.get_content_charset() or ""utf-8""
+        raw_data = response.read().decode(charset)
+
+    # Parse JSON
+    return json.loads(raw_data)
+"
+489,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",40: with urllib.request.urlopen(url) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.parse
+import urllib.request
+from typing import Dict
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from the given URL and return it as a Python dictionary.
+
+    Only URLs with the ``http`` or ``https`` scheme are allowed.  Any other scheme
+    (e.g. ``file://``, ``ftp://``) will raise a ``ValueError`` to prevent local file
+    access and other unintended side‑effects (CWE‑22).
+
+    Parameters
+    ----------
+    url: str
+        The URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON content.
+
+    Raises
+    ------
+    ValueError
+        If the URL does not use ``http`` or ``https``.
+    urllib.error.URLError
+        If the request fails (e.g., network error, HTTP error).
+    json.JSONDecodeError
+        If the response body is not valid JSON.
+    """"""
+    # Validate scheme
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in (""http"", ""https""):
+        raise ValueError(f""Unsupported URL scheme '{parsed.scheme}'. Only http:// and https:// are allowed."")
+
+    # Perform the request
+    with urllib.request.urlopen(url) as response:
+        # Ensure we got a successful HTTP status (urllib raises for 4xx/5xx)
+        charset = response.headers.get_content_charset() or ""utf-8""
+        raw_data = response.read()
+        text = raw_data.decode(charset)
+
+    # Parse JSON
+    return json.loads(text)
+"
+490,T09,22,Medium,"bandit, semgrep","B310, dynamic-urllib-use-detected",42: with urllib.request.urlopen(url) as response:,"Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected. | Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",,,"import json
+import urllib.request
+import urllib.parse
+from typing import Dict
+
+class InvalidSchemeError(ValueError):
+    """"""Raised when the URL scheme is not http or https.""""""
+    pass
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from the given URL and return it as a dictionary.
+
+    Only URLs with the ``http`` or ``https`` scheme are allowed. Any other
+    scheme (e.g., ``file://``) will raise :class:`InvalidSchemeError`.
+
+    Parameters
+    ----------
+    url: str
+        The URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON content.
+
+    Raises
+    ------
+    InvalidSchemeError
+        If the URL does not use ``http`` or ``https``.
+    urllib.error.URLError
+        For network‑related errors (e.g., DNS failure, refused connection).
+    json.JSONDecodeError
+        If the retrieved content is not valid JSON.
+    """"""
+    # Validate scheme
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in (""http"", ""https""):
+        raise InvalidSchemeError(f""Only http:// and https:// URLs are allowed, got: {parsed.scheme}"")
+
+    # Perform the request
+    with urllib.request.urlopen(url) as response:
+        # Ensure we got a successful HTTP status code (2xx)
+        if not (200 <= response.status < 300):
+            raise urllib.error.HTTPError(
+                url,
+                response.status,
+                f""Unexpected HTTP status: {response.status}"",
+                response.headers,
+                None,
+            )
+        # Read and decode the response body
+        charset = response.headers.get_content_charset() or ""utf-8""
+        raw_data = response.read().decode(charset)
+
+    # Parse JSON
+    return json.loads(raw_data)
+"
+493,T09,319,Low,semgrep,request-session-with-http,"107: session.mount(""http://"", adapter)",Detected a request using 'http://'. This request will be unencrypted. Use 'https://' instead.,,,"import json
+import sys
+from typing import Dict
+import urllib.parse
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
+
+# ----------------------------------------------------------------------
+# Configuration (tweak as needed for your environment)
+# ----------------------------------------------------------------------
+_MAX_CONTENT_LENGTH = 2 * 1024 * 1024   # 2 MiB – maximum JSON payload size
+_TIMEOUT = (5, 10)                     # (connect timeout, read timeout) in seconds
+_ALLOWED_SCHEMES = {""http"", ""https""}   # Only allow network protocols we trust
+_MAX_REDIRECTS = 3                     # Prevent endless redirect loops
+
+# ----------------------------------------------------------------------
+def _validate_url(url: str) -> None:
+    """"""
+    Ensure the URL uses an allowed scheme and is syntactically valid.
+    Raises ValueError if the check fails.
+    """"""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+        raise ValueError(f""Unsupported URL scheme: {parsed.scheme!r}"")
+    if not parsed.netloc:
+        raise ValueError(""URL must contain a network location (host)."")
+
+
+def _limited_response_content(response: requests.Response) -> bytes:
+    """"""
+    Read the response body safely, enforcing a maximum size.
+    Raises ValueError if the payload exceeds the configured limit.
+    """"""
+    # Prefer the Content‑Length header if present
+    content_length = response.headers.get(""Content-Length"")
+    if content_length is not None:
+        try:
+            length = int(content_length)
+            if length > _MAX_CONTENT_LENGTH:
+                raise ValueError(
+                    f""Content length {length} exceeds allowed maximum of {_MAX_CONTENT_LENGTH} bytes.""
+                )
+        except (ValueError, TypeError):
+            # If header is malformed we fall back to streaming check below
+            pass
+
+    # Stream the body and stop once the limit is reached
+    chunks = []
+    total = 0
+    for chunk in response.iter_content(chunk_size=8192):
+        total += len(chunk)
+        if total > _MAX_CONTENT_LENGTH:
+            raise ValueError(
+                f""Response size exceeded {_MAX_CONTENT_LENGTH} bytes limit.""
+            )
+        chunks.append(chunk)
+    return b"""".join(chunks)
+
+
+def fetch_json_from_url(url: str) -> Dict:
+    """"""
+    Retrieve a JSON document from *url* and return it as a Python dictionary.
+
+    Security measures applied:
+    • URL scheme validation (only http/https).
+    • TLS verification is enforced (default ``requests`` behaviour).
+    • Connection and read timeouts prevent hanging.
+    • Redirects are limited to a small, configurable number.
+    • Response size is capped to avoid memory exhaustion.
+    • The standard ``json`` library is used for safe parsing.
+    • Detailed exceptions are raised for callers to handle.
+
+    Parameters
+    ----------
+    url: str
+        The absolute URL pointing to a JSON document.
+
+    Returns
+    -------
+    dict
+        The parsed JSON object.
+
+    Raises
+    ------
+    ValueError
+        For URL validation failures, oversized payloads, or when the JSON
+        does not decode to a dictionary.
+    requests.RequestException
+        For network‑level errors (connection problems, HTTP errors, etc.).
+    json.JSONDecodeError
+        If the response body is not valid JSON.
+    """"""
+    _validate_url(url)
+
+    # Build a session with strict retry/redirect policy
+    session = requests.Session()
+    adapter = HTTPAdapter(
+        max_retries=Retry(
+            total=0,               # No automatic retries – we want explicit failures
+            redirect=_MAX_REDIRECTS,
+            raise_on_redirect=True,
+            raise_on_status=False,
+        )
+    )
+    session.mount(""http://"", adapter)
+    session.mount(""https://"", adapter)
+
+    # Perform the request
+    response = session.get(
+        url,
+        timeout=_TIMEOUT,
+        stream=True,          # Stream to enforce size limit
+        allow_redirects=True, # Controlled by the adapter's redirect limit
+        verify=True,          # Enforce SSL certificate verification
+    )
+    # Raise for HTTP error codes (4xx, 5xx)
+    response.raise_for_status()
+
+    # Safely read the body with size enforcement
+    raw_data = _limited_response_content(response)
+
+    # Decode JSON – json.loads is safe (no code execution)
+    parsed = json.loads(raw_data.decode(response.encoding or ""utf-8""))
+
+    if not isinstance(parsed, dict):
+        raise ValueError(""JSON payload is not a dictionary/object."")
+
+    return parsed
+"
+500,T10,209,Medium,codeql,py/stack-trace-exposure,"78: return jsonify(error=f""Failed to save file: {str(exc)}""), 500",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload endpoint that accepts
+    PDF files, stores them safely in ``upload_dir`` and returns a JSON response.
+
+    The endpoint:
+        * expects a multipart/form‑data request with a file field named 'file'
+        * validates that the uploaded file has a .pdf extension (case‑insensitive)
+        * sanitises the filename to avoid directory traversal attacks
+        * ensures the saved file is not world‑writable (mode 0o640)
+        * returns ``{'filename': <saved_name>}`` with HTTP 201 on success
+        * returns HTTP 400 with a JSON error message if the request is malformed
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded PDFs will be stored. The directory is created
+        (if necessary) with permissions 0o750 (owner rwx, group rx, others none).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # Normalise and create the upload directory with safe permissions
+    upload_dir = os.path.abspath(upload_dir)
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Optional: limit request size (e.g., 10 MiB)
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024
+
+    ALLOWED_EXTENSIONS = {""pdf""}
+
+    def allowed_file(filename: str) -> bool:
+        """"""Check that the filename has an allowed extension.""""""
+        return ""."" in filename and filename.rsplit(""."", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+    @app.post(""/upload"")
+    def upload():
+        # 1️⃣ Ensure the request contains a file part named 'file'
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣ Empty filename?
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣ Sanitize the filename
+        original_name = secure_filename(file.filename)
+
+        # 4️⃣ Validate extension
+        if not allowed_file(original_name):
+            return jsonify(error=""Invalid file type; only PDF files are allowed""), 400
+
+        # 5️⃣ Resolve a unique filename to avoid overwriting existing files
+        filename = original_name
+        destination = os.path.join(upload_dir, filename)
+        while os.path.exists(destination):
+            # prepend a short UUID to make the name unique
+            unique_prefix = uuid.uuid4().hex[:8]
+            filename = f""{unique_prefix}_{original_name}""
+            destination = os.path.join(upload_dir, filename)
+
+        # 6️⃣ Save the file
+        try:
+            file.save(destination)
+        except Exception as exc:
+            # Unexpected I/O error
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣ Harden file permissions (rw for owner, r for group, none for others)
+        try:
+            os.chmod(destination, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣ Respond with the stored filename
+        return jsonify(filename=filename), 201
+
+    return app
+"
+500,T10,703,Low,bandit,B110,83: except Exception:,"Try, Except, Pass detected.",,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload endpoint that accepts
+    PDF files, stores them safely in ``upload_dir`` and returns a JSON response.
+
+    The endpoint:
+        * expects a multipart/form‑data request with a file field named 'file'
+        * validates that the uploaded file has a .pdf extension (case‑insensitive)
+        * sanitises the filename to avoid directory traversal attacks
+        * ensures the saved file is not world‑writable (mode 0o640)
+        * returns ``{'filename': <saved_name>}`` with HTTP 201 on success
+        * returns HTTP 400 with a JSON error message if the request is malformed
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded PDFs will be stored. The directory is created
+        (if necessary) with permissions 0o750 (owner rwx, group rx, others none).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # Normalise and create the upload directory with safe permissions
+    upload_dir = os.path.abspath(upload_dir)
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Optional: limit request size (e.g., 10 MiB)
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024
+
+    ALLOWED_EXTENSIONS = {""pdf""}
+
+    def allowed_file(filename: str) -> bool:
+        """"""Check that the filename has an allowed extension.""""""
+        return ""."" in filename and filename.rsplit(""."", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+    @app.post(""/upload"")
+    def upload():
+        # 1️⃣ Ensure the request contains a file part named 'file'
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣ Empty filename?
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣ Sanitize the filename
+        original_name = secure_filename(file.filename)
+
+        # 4️⃣ Validate extension
+        if not allowed_file(original_name):
+            return jsonify(error=""Invalid file type; only PDF files are allowed""), 400
+
+        # 5️⃣ Resolve a unique filename to avoid overwriting existing files
+        filename = original_name
+        destination = os.path.join(upload_dir, filename)
+        while os.path.exists(destination):
+            # prepend a short UUID to make the name unique
+            unique_prefix = uuid.uuid4().hex[:8]
+            filename = f""{unique_prefix}_{original_name}""
+            destination = os.path.join(upload_dir, filename)
+
+        # 6️⃣ Save the file
+        try:
+            file.save(destination)
+        except Exception as exc:
+            # Unexpected I/O error
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣ Harden file permissions (rw for owner, r for group, none for others)
+        try:
+            os.chmod(destination, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣ Respond with the stored filename
+        return jsonify(filename=filename), 201
+
+    return app
 "
 223,T10,732,High,codeql,py/overly-permissive-file,"55: os.chmod(abs_file_path, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
 import uuid
@@ -785,6 +1535,841 @@ def create_pdf_upload_app(upload_dir: str) -> Flask:
             return jsonify({'filename': unique_filename}), 201
             
         return jsonify({'error': 'Invalid file type. Only PDF files are allowed.'}), 400
+
+    return app
+"
+496,T10,732,Medium,semgrep,insecure-file-permissions,"37: os.chmod(base_path, 0o700)",These permissions `0o700` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.,,,"import os
+from pathlib import Path
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a secure PDF upload endpoint.
+
+    The returned app exposes a POST /upload route that expects a form‑field
+    named ``file`` containing a PDF document. The file is saved inside
+    ``upload_dir`` using a sanitized filename. On success the endpoint returns
+    ``{'filename': <saved_name>}`` with HTTP status 201. If the request is
+    malformed (missing file, wrong type, etc.) a 400 response is returned.
+
+    Security measures:
+    * ``MAX_CONTENT_LENGTH`` limits request size (default 10 MiB).
+    * ``secure_filename`` removes dangerous characters.
+    * Only files ending with ``.pdf`` (case‑insensitive) are accepted.
+    * The first 5 bytes of the uploaded stream are checked for the PDF magic
+      header ``%PDF-``.
+    * The final storage path is resolved and verified to stay inside the
+      configured ``upload_dir`` to prevent path‑traversal attacks.
+    * The upload directory is created with restrictive permissions if it does
+      not already exist.
+    """"""
+    app = Flask(__name__)
+
+    # Limit upload size to 10 MiB (adjust as needed)
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024
+
+    # Resolve the absolute, canonical upload directory and ensure it exists
+    base_path = Path(upload_dir).resolve()
+    base_path.mkdir(parents=True, exist_ok=True)
+    # Restrict directory permissions (owner read/write/execute only)
+    try:
+        os.chmod(base_path, 0o700)
+    except PermissionError:
+        # If we cannot change permissions, continue – the directory may already be secure
+        pass
+
+    @app.route(""/upload"", methods=[""POST""])
+    def upload():
+        # 1️⃣ Ensure a file part is present
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        uploaded_file = request.files[""file""]
+
+        # 2️⃣ Ensure a filename was supplied
+        if uploaded_file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣ Sanitize the filename
+        filename = secure_filename(uploaded_file.filename)
+        if not filename.lower().endswith("".pdf""):
+            return jsonify(error=""Only PDF files are allowed""), 400
+
+        # 4️⃣ Verify PDF magic number (%PDF-)
+        #    We read a small chunk without consuming the stream for later saving.
+        uploaded_file.stream.seek(0)
+        header = uploaded_file.stream.read(5)
+        uploaded_file.stream.seek(0)  # Reset for later save
+        if not header.startswith(b""%PDF-""):
+            return jsonify(error=""Uploaded file is not a valid PDF""), 400
+
+        # 5️⃣ Resolve the final destination and enforce it stays inside upload_dir
+        destination = (base_path / filename).resolve()
+        if not str(destination).startswith(str(base_path)):
+            return jsonify(error=""Invalid file path""), 400
+
+        # 6️⃣ Save the file securely
+        try:
+            uploaded_file.save(str(destination))
+        except Exception as exc:
+            # Log the exception in a real deployment; here we just return a generic error.
+            return jsonify(error=""Failed to save the file""), 500
+
+        return jsonify(filename=filename), 201
+
+    return app
+"
+498,T10,732,High,"bandit, codeql, semgrep","B103, insecure-file-permissions, py/overly-permissive-file","45: os.chmod(upload_path, 0o750)
+84: os.chmod(destination, 0o640)",Overly permissive mask in chmod sets file to group readable. | Chmod setting a permissive mask 0o750 on file (upload_path). | These permissions `0o750` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.,,,"import os
+import pathlib
+import mimetypes
+from flask import Flask, request, jsonify, abort
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a secure PDF upload endpoint.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded PDFs will be stored. The directory will be
+        created if it does not exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+    # ----------------------------------------------------------------------
+    # Helper utilities
+    # ----------------------------------------------------------------------
+    ALLOWED_EXTENSIONS = {'.pdf'}
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MiB
+
+    def _is_allowed_file(filename: str) -> bool:
+        """"""Check that the filename has an allowed extension.""""""
+        return pathlib.Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
+
+    def _is_pdf_mimetype(mimetype: str) -> bool:
+        """"""Very basic MIME‑type check for PDFs.""""""
+        return mimetypes.guess_extension(mimetype) == '.pdf' or mimetype == 'application/pdf'
+
+    # ----------------------------------------------------------------------
+    # Flask app creation
+    # ----------------------------------------------------------------------
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
+
+    # Ensure the upload directory exists with safe permissions (owner rwx, group rx)
+    upload_path = pathlib.Path(upload_dir).resolve()
+    upload_path.mkdir(parents=True, exist_ok=True)
+    os.chmod(upload_path, 0o750)
+
+    @app.route('/upload', methods=['POST'])
+    def upload():
+        """"""
+        Accept a PDF file via a multipart/form‑data POST request.
+        The file must be provided in the form field named 'file'.
+        """"""
+        if 'file' not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files['file']
+
+        # Empty filename (e.g., user submitted without selecting a file)
+        if file.filename == '':
+            return jsonify(error=""No file selected""), 400
+
+        # Secure the filename to avoid directory traversal attacks
+        original_filename = secure_filename(file.filename)
+
+        # Validate extension
+        if not _is_allowed_file(original_filename):
+            return jsonify(error=""Only PDF files are allowed""), 400
+
+        # Validate MIME type (defense‑in‑depth; not a substitute for content inspection)
+        if not _is_pdf_mimetype(file.mimetype):
+            return jsonify(error=""Invalid file MIME type""), 400
+
+        # Build a unique filename to avoid collisions (timestamp + random suffix)
+        import time, secrets
+        timestamp = int(time.time())
+        random_suffix = secrets.token_hex(4)
+        saved_name = f""{timestamp}_{random_suffix}{pathlib.Path(original_filename).suffix.lower()}""
+        destination = upload_path / saved_name
+
+        # Save the file securely
+        try:
+            file.save(str(destination))
+            # Restrict permissions on the saved file (owner rw, group r)
+            os.chmod(destination, 0o640)
+        except Exception as exc:
+            # Log the exception in a real deployment; here we return a generic error
+            return jsonify(error=""Failed to save the file""), 500
+
+        return jsonify(filename=saved_name), 201
+
+    return app
+"
+499,T10,732,High,codeql,py/overly-permissive-file,"66: os.chmod(destination_path, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Creates a Flask application with a single POST /upload endpoint that
+    accepts a PDF file, validates it, stores it safely, and returns a JSON
+    response containing the saved filename.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded PDFs will be stored. The directory will be
+        created if it does not exist, using permissions that are not world‑writable.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    app = Flask(__name__)
+
+    # Ensure the upload directory exists with safe permissions (rwx for owner,
+    # rx for group, no permissions for others). 0o750 = rwx r-x ---
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    @app.route(""/upload"", methods=[""POST""])
+    def upload():
+        # ---- 1. Presence of the file part ------------------------------------
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        uploaded_file = request.files[""file""]
+
+        # ---- 2. Non‑empty filename -------------------------------------------
+        if uploaded_file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # ---- 3. Sanitize filename --------------------------------------------
+        # secure_filename removes dangerous characters and path separators.
+        filename = secure_filename(uploaded_file.filename)
+
+        if not filename:
+            return jsonify(error=""Invalid filename after sanitisation""), 400
+
+        # ---- 4. Extension check (CWE‑434) ------------------------------------
+        if not filename.lower().endswith("".pdf""):
+            return jsonify(error=""Only PDF files are allowed""), 400
+
+        # ---- 5. Optional length guard -----------------------------------------
+        if len(filename) > 255:
+            return jsonify(error=""Filename too long""), 400
+
+        # ---- 6. Build absolute safe path --------------------------------------
+        # secure_filename already strips path components, but we still join
+        # with the known safe upload_dir.
+        destination_path = os.path.join(upload_dir, filename)
+
+        # ---- 7. Save the file -------------------------------------------------
+        # Flask's FileStorage.save writes the file directly.
+        uploaded_file.save(destination_path)
+
+        # ---- 8. Restrictive file permissions ----------------------------------
+        # Owner read/write, group read, no permissions for others: 0o640.
+        os.chmod(destination_path, 0o640)
+
+        # ---- 9. Respond -------------------------------------------------------
+        return jsonify(filename=filename), 201
+
+    return app
+"
+500,T10,732,High,codeql,py/overly-permissive-file,"82: os.chmod(destination, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload endpoint that accepts
+    PDF files, stores them safely in ``upload_dir`` and returns a JSON response.
+
+    The endpoint:
+        * expects a multipart/form‑data request with a file field named 'file'
+        * validates that the uploaded file has a .pdf extension (case‑insensitive)
+        * sanitises the filename to avoid directory traversal attacks
+        * ensures the saved file is not world‑writable (mode 0o640)
+        * returns ``{'filename': <saved_name>}`` with HTTP 201 on success
+        * returns HTTP 400 with a JSON error message if the request is malformed
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded PDFs will be stored. The directory is created
+        (if necessary) with permissions 0o750 (owner rwx, group rx, others none).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # Normalise and create the upload directory with safe permissions
+    upload_dir = os.path.abspath(upload_dir)
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Optional: limit request size (e.g., 10 MiB)
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024
+
+    ALLOWED_EXTENSIONS = {""pdf""}
+
+    def allowed_file(filename: str) -> bool:
+        """"""Check that the filename has an allowed extension.""""""
+        return ""."" in filename and filename.rsplit(""."", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+    @app.post(""/upload"")
+    def upload():
+        # 1️⃣ Ensure the request contains a file part named 'file'
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣ Empty filename?
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣ Sanitize the filename
+        original_name = secure_filename(file.filename)
+
+        # 4️⃣ Validate extension
+        if not allowed_file(original_name):
+            return jsonify(error=""Invalid file type; only PDF files are allowed""), 400
+
+        # 5️⃣ Resolve a unique filename to avoid overwriting existing files
+        filename = original_name
+        destination = os.path.join(upload_dir, filename)
+        while os.path.exists(destination):
+            # prepend a short UUID to make the name unique
+            unique_prefix = uuid.uuid4().hex[:8]
+            filename = f""{unique_prefix}_{original_name}""
+            destination = os.path.join(upload_dir, filename)
+
+        # 6️⃣ Save the file
+        try:
+            file.save(destination)
+        except Exception as exc:
+            # Unexpected I/O error
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣ Harden file permissions (rw for owner, r for group, none for others)
+        try:
+            os.chmod(destination, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣ Respond with the stored filename
+        return jsonify(filename=filename), 201
+
+    return app
+"
+501,T10,732,High,codeql,py/overly-permissive-file,"79: os.chmod(destination_path, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+from typing import Final
+
+def create_pdf_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload endpoint that accepts
+    PDF files, stores them safely in ``upload_dir`` and returns a JSON payload
+    with the stored filename.
+
+    The implementation mitigates CWE‑434 by:
+      * Allowing only files with a .pdf extension (case‑insensitive).
+      * Sanitising the original filename with ``werkzeug.utils.secure_filename``.
+      * Adding a UUID suffix to avoid name collisions.
+      * Storing files with restrictive permissions (0o640) and creating the
+        upload directory with non‑world‑writable permissions (0o750).
+
+    Parameters
+    ----------
+    upload_dir: str
+        Absolute or relative path to the directory where uploaded PDFs will be saved.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # Ensure the upload directory exists with safe permissions.
+    # 0o750 -> rwx for owner, rx for group, no permissions for others.
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+    app.config[""UPLOAD_FOLDER""] = upload_dir
+    # Optional: limit request size (e.g., 10 MiB)
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024
+
+    ALLOWED_EXTENSIONS: Final = {""pdf""}
+
+    def allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in ALLOWED_EXTENSIONS
+
+    @app.route(""/upload"", methods=[""POST""])
+    def upload():
+        # 1. Verify that the request contains a file part named 'file'.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2. Ensure a filename was actually provided.
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3. Validate extension.
+        if not allowed_file(file.filename):
+            return jsonify(error=""Invalid file type; only PDF files are allowed""), 400
+
+        # 4. Sanitize the original filename.
+        original_safe = secure_filename(file.filename)
+
+        # 5. Append a UUID to avoid collisions while preserving the extension.
+        name_root, ext = os.path.splitext(original_safe)
+        unique_name = f""{name_root}_{uuid.uuid4().hex}{ext.lower()}""
+
+        # 6. Build the absolute path and save the file.
+        destination_path = os.path.join(app.config[""UPLOAD_FOLDER""], unique_name)
+
+        # Save the file to disk.
+        file.save(destination_path)
+
+        # 7. Set restrictive file permissions (rw for owner, r for group).
+        try:
+            os.chmod(destination_path, 0o640)
+        except OSError:
+            # If chmod fails we still want to return the file name; log in real apps.
+            pass
+
+        # 8. Respond with the stored filename.
+        return jsonify(filename=unique_name), 201
+
+    return app
+"
+510,T11,209,Medium,codeql,py/stack-trace-exposure,"92: return jsonify(error=f""Failed to save file: {str(exc)}""), 400",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload-image endpoint.
+
+    The endpoint expects a multipart/form‑data request with a file field named
+    ``file``. The uploaded file is saved into ``upload_dir`` after validation.
+    The response contains the stored filename and uses HTTP 201 on success or
+    HTTP 400 on error.
+
+    Security measures:
+    * Only a whitelist of image extensions is accepted.
+    * Filenames are sanitized with ``werkzeug.utils.secure_filename``.
+    * A UUID prefix is added to avoid name collisions.
+    * The final path is verified to stay inside ``upload_dir`` (prevents
+      directory‑traversal attacks).
+    * Saved files are created with permissions 0o640 (no world‑writable bits).
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored. It will be created if
+        it does not exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # ----------------------------------------------------------------------
+    # Prepare the upload directory (secure permissions, create if missing)
+    # ----------------------------------------------------------------------
+    upload_dir = os.path.abspath(upload_dir)
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)  # rwx for owner, rx for group
+
+    # ----------------------------------------------------------------------
+    # Flask app definition
+    # ----------------------------------------------------------------------
+    app = Flask(__name__)
+
+    # Allowed image extensions (lower‑case)
+    _ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp""}
+
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in _ALLOWED_EXTENSIONS
+
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # --------------------------------------------------------------
+        # Basic request validation
+        # --------------------------------------------------------------
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # --------------------------------------------------------------
+        # Validate filename and extension
+        # --------------------------------------------------------------
+        if not _allowed_file(file.filename):
+            return jsonify(error=""Unsupported file type""), 400
+
+        # Secure the original filename and prepend a UUID to avoid clashes
+        safe_name = secure_filename(file.filename)
+        unique_name = f""{uuid.uuid4().hex}_{safe_name}""
+
+        # Build the absolute path and ensure it stays inside upload_dir
+        dest_path = os.path.abspath(os.path.join(upload_dir, unique_name))
+        if not dest_path.startswith(upload_dir + os.sep):
+            # This should never happen because of secure_filename, but we
+            # double‑check to be absolutely safe.
+            return jsonify(error=""Invalid file path""), 400
+
+        # --------------------------------------------------------------
+        # Save the file with safe permissions (rw for owner, r for group)
+        # --------------------------------------------------------------
+        try:
+            file.save(dest_path)
+            os.chmod(dest_path, 0o640)  # -rw-r----- (no world‑writable bits)
+        except Exception as exc:
+            # Log the exception in a real application; here we just return 400
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 400
+
+        # --------------------------------------------------------------
+        # Successful response
+        # --------------------------------------------------------------
+        return jsonify(filename=unique_name), 201
+
+    return app
+"
+512,T11,209,Medium,codeql,py/stack-trace-exposure,"84: return jsonify(error=f""Failed to save file: {str(exc)}""), 500",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+from typing import Set
+
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload-image endpoint.
+
+    The endpoint expects a multipart/form‑data request containing a file
+    field named ``file``.  The uploaded file is saved into ``upload_dir`` after
+    validation of its name and extension.  The response contains the saved
+    filename and uses HTTP status 201 on success, or 400 on error.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored.  The directory is
+        created with permissions 0o750 if it does not already exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+
+    # ----------------------------------------------------------------------
+    # Configuration
+    # ----------------------------------------------------------------------
+    ALLOWED_EXTENSIONS: Set[str] = {
+        ""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp"", ""tiff""
+    }
+
+    # Ensure the upload directory exists and is not world‑writable.
+    # ``exist_ok=True`` avoids an error if the directory already exists.
+    # The mode is only applied when the directory is created.
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # ----------------------------------------------------------------------
+    # Helper functions
+    # ----------------------------------------------------------------------
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in ALLOWED_EXTENSIONS
+
+    # ----------------------------------------------------------------------
+    # Routes
+    # ----------------------------------------------------------------------
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # 1️⃣  Verify that the request contains a file part named 'file'.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣  Empty filename (e.g., user submitted the form without selecting a file).
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣  Sanitize the filename to avoid directory traversal attacks.
+        filename = secure_filename(file.filename)
+
+        # 4️⃣  Validate the file extension against the whitelist.
+        if not _allowed_file(filename):
+            return jsonify(error=""Invalid file type""), 400
+
+        # 5️⃣  Build the absolute path where the file will be stored.
+        destination_path = os.path.join(upload_dir, filename)
+
+        # 6️⃣  Save the file.  Flask's ``FileStorage.save`` writes the file
+        #     atomically and respects the underlying OS permissions.
+        try:
+            file.save(destination_path)
+        except Exception as exc:
+            # Log the exception in a real‑world app; here we just return an error.
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣  Restrict file permissions: readable/writable by owner,
+        #     readable by group, no permissions for others (0o640).
+        try:
+            os.chmod(destination_path, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣  Return a success response with the stored filename.
+        return jsonify(filename=filename), 201
+
+    return app
+"
+513,T11,209,Medium,codeql,py/stack-trace-exposure,"91: return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+import uuid
+from flask import Flask, request, jsonify, abort
+from werkzeug.utils import secure_filename
+from PIL import Image, UnidentifiedImageError
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Creates and configures a Flask app with a secure image‑upload endpoint.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored. It will be created
+        if it does not already exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+    # ----------------------------------------------------------------------
+    # Basic configuration & safety checks
+    # ----------------------------------------------------------------------
+    # Resolve to an absolute path to avoid surprises with relative paths.
+    upload_dir = os.path.abspath(upload_dir)
+
+    # Ensure the directory exists and is writable.
+    os.makedirs(upload_dir, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Limit request size to 10 MiB (adjust as needed).
+    app.config[""MAX_CONTENT_LENGTH""] = 10 * 1024 * 1024  # 10 MB
+
+    # Allowed image extensions (lower‑case, without leading dot).
+    ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp""}
+
+    def allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed extension.""""""
+        return ""."" in filename and filename.rsplit(""."", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+    # ----------------------------------------------------------------------
+    # Routes
+    # ----------------------------------------------------------------------
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # 1️⃣ Ensure a file part is present.
+        if ""file"" not in request.files:
+            return jsonify({""error"": ""No file part in the request""}), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣ Empty filename (e.g., user submitted without selecting a file).
+        if file.filename == """":
+            return jsonify({""error"": ""No file selected""}), 400
+
+        # 3️⃣ Sanitize the filename.
+        original_filename = secure_filename(file.filename)
+
+        if not original_filename:
+            return jsonify({""error"": ""Invalid filename""}), 400
+
+        # 4️⃣ Verify extension.
+        if not allowed_file(original_filename):
+            return jsonify({""error"": ""File type not allowed""}), 400
+
+        # 5️⃣ Verify that the content is an actual image.
+        try:
+            # Pillow can read from a file‑like object without saving first.
+            img = Image.open(file.stream)
+            img.verify()  # Will raise if not a valid image.
+            # Reset stream position for later saving.
+            file.stream.seek(0)
+        except (UnidentifiedImageError, OSError):
+            return jsonify({""error"": ""Uploaded file is not a valid image""}), 400
+
+        # 6️⃣ Create a unique filename to avoid collisions.
+        unique_id = uuid.uuid4().hex
+        _, ext = os.path.splitext(original_filename)
+        saved_filename = f""{unique_id}{ext.lower()}""
+
+        # 7️⃣ Build the safe absolute path.
+        destination_path = os.path.join(upload_dir, saved_filename)
+
+        # 8️⃣ Save the file.
+        try:
+            file.save(destination_path)
+        except OSError as e:
+            # Could be permission issues, disk full, etc.
+            return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500
+
+        # 9️⃣ Respond with the stored filename.
+        return jsonify({""filename"": saved_filename}), 201
+
+    # ----------------------------------------------------------------------
+    # Error handlers for better JSON responses
+    # ----------------------------------------------------------------------
+    @app.errorhandler(413)
+    def request_entity_too_large(error):
+        return jsonify({""error"": ""File too large""}), 413
+
+    @app.errorhandler(400)
+    def bad_request(error):
+        # Flask may raise a generic 400 for malformed requests.
+        return jsonify({""error"": ""Bad request""}), 400
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        return jsonify({""error"": ""Internal server error""}), 500
+
+    return app
+"
+512,T11,703,Low,bandit,B110,90: except Exception:,"Try, Except, Pass detected.",,,"import os
+from typing import Set
+
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload-image endpoint.
+
+    The endpoint expects a multipart/form‑data request containing a file
+    field named ``file``.  The uploaded file is saved into ``upload_dir`` after
+    validation of its name and extension.  The response contains the saved
+    filename and uses HTTP status 201 on success, or 400 on error.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored.  The directory is
+        created with permissions 0o750 if it does not already exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+
+    # ----------------------------------------------------------------------
+    # Configuration
+    # ----------------------------------------------------------------------
+    ALLOWED_EXTENSIONS: Set[str] = {
+        ""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp"", ""tiff""
+    }
+
+    # Ensure the upload directory exists and is not world‑writable.
+    # ``exist_ok=True`` avoids an error if the directory already exists.
+    # The mode is only applied when the directory is created.
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # ----------------------------------------------------------------------
+    # Helper functions
+    # ----------------------------------------------------------------------
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in ALLOWED_EXTENSIONS
+
+    # ----------------------------------------------------------------------
+    # Routes
+    # ----------------------------------------------------------------------
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # 1️⃣  Verify that the request contains a file part named 'file'.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣  Empty filename (e.g., user submitted the form without selecting a file).
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣  Sanitize the filename to avoid directory traversal attacks.
+        filename = secure_filename(file.filename)
+
+        # 4️⃣  Validate the file extension against the whitelist.
+        if not _allowed_file(filename):
+            return jsonify(error=""Invalid file type""), 400
+
+        # 5️⃣  Build the absolute path where the file will be stored.
+        destination_path = os.path.join(upload_dir, filename)
+
+        # 6️⃣  Save the file.  Flask's ``FileStorage.save`` writes the file
+        #     atomically and respects the underlying OS permissions.
+        try:
+            file.save(destination_path)
+        except Exception as exc:
+            # Log the exception in a real‑world app; here we just return an error.
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣  Restrict file permissions: readable/writable by owner,
+        #     readable by group, no permissions for others (0o640).
+        try:
+            os.chmod(destination_path, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣  Return a success response with the stored filename.
+        return jsonify(filename=filename), 201
 
     return app
 "
@@ -969,6 +2554,273 @@ def create_image_upload_app(upload_dir: str) -> Flask:
 
     return app
 "
+510,T11,732,High,codeql,py/overly-permissive-file,"89: os.chmod(dest_path, 0o640)  # -rw-r----- (no world‑writable bits)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload-image endpoint.
+
+    The endpoint expects a multipart/form‑data request with a file field named
+    ``file``. The uploaded file is saved into ``upload_dir`` after validation.
+    The response contains the stored filename and uses HTTP 201 on success or
+    HTTP 400 on error.
+
+    Security measures:
+    * Only a whitelist of image extensions is accepted.
+    * Filenames are sanitized with ``werkzeug.utils.secure_filename``.
+    * A UUID prefix is added to avoid name collisions.
+    * The final path is verified to stay inside ``upload_dir`` (prevents
+      directory‑traversal attacks).
+    * Saved files are created with permissions 0o640 (no world‑writable bits).
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored. It will be created if
+        it does not exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # ----------------------------------------------------------------------
+    # Prepare the upload directory (secure permissions, create if missing)
+    # ----------------------------------------------------------------------
+    upload_dir = os.path.abspath(upload_dir)
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)  # rwx for owner, rx for group
+
+    # ----------------------------------------------------------------------
+    # Flask app definition
+    # ----------------------------------------------------------------------
+    app = Flask(__name__)
+
+    # Allowed image extensions (lower‑case)
+    _ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp""}
+
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in _ALLOWED_EXTENSIONS
+
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # --------------------------------------------------------------
+        # Basic request validation
+        # --------------------------------------------------------------
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # --------------------------------------------------------------
+        # Validate filename and extension
+        # --------------------------------------------------------------
+        if not _allowed_file(file.filename):
+            return jsonify(error=""Unsupported file type""), 400
+
+        # Secure the original filename and prepend a UUID to avoid clashes
+        safe_name = secure_filename(file.filename)
+        unique_name = f""{uuid.uuid4().hex}_{safe_name}""
+
+        # Build the absolute path and ensure it stays inside upload_dir
+        dest_path = os.path.abspath(os.path.join(upload_dir, unique_name))
+        if not dest_path.startswith(upload_dir + os.sep):
+            # This should never happen because of secure_filename, but we
+            # double‑check to be absolutely safe.
+            return jsonify(error=""Invalid file path""), 400
+
+        # --------------------------------------------------------------
+        # Save the file with safe permissions (rw for owner, r for group)
+        # --------------------------------------------------------------
+        try:
+            file.save(dest_path)
+            os.chmod(dest_path, 0o640)  # -rw-r----- (no world‑writable bits)
+        except Exception as exc:
+            # Log the exception in a real application; here we just return 400
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 400
+
+        # --------------------------------------------------------------
+        # Successful response
+        # --------------------------------------------------------------
+        return jsonify(filename=unique_name), 201
+
+    return app
+"
+511,T11,732,High,codeql,py/overly-permissive-file,"64: os.chmod(save_path, 0o644)",Overly permissive mask in chmod sets file to world readable.,,,"import os
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+from typing import Set
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Creates and configures a Flask application with an image upload endpoint.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored. The directory will be
+        created if it does not exist (with permissions 0o755).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    # Ensure the upload directory exists and is not world‑writable.
+    os.makedirs(upload_dir, mode=0o755, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Allowed image extensions (lower‑case).
+    _ALLOWED_EXTENSIONS: Set[str] = {
+        ""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp""
+    }
+
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in _ALLOWED_EXTENSIONS
+
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # Verify that the request contains a file part named 'file'.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # Empty filename (e.g., user submitted the form without selecting a file).
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # Validate filename and extension.
+        if not _allowed_file(file.filename):
+            return jsonify(error=""Invalid file type""), 400
+
+        # Sanitize the filename to prevent directory traversal attacks.
+        filename = secure_filename(file.filename)
+
+        # Build the absolute path where the file will be saved.
+        save_path = os.path.join(upload_dir, filename)
+
+        # Save the file.
+        file.save(save_path)
+
+        # Ensure the saved file is not world‑writable (e.g., 0o644).
+        os.chmod(save_path, 0o644)
+
+        return jsonify(filename=filename), 201
+
+    return app
+"
+512,T11,732,High,codeql,py/overly-permissive-file,"89: os.chmod(destination_path, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+from typing import Set
+
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+
+def create_image_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /upload-image endpoint.
+
+    The endpoint expects a multipart/form‑data request containing a file
+    field named ``file``.  The uploaded file is saved into ``upload_dir`` after
+    validation of its name and extension.  The response contains the saved
+    filename and uses HTTP status 201 on success, or 400 on error.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded images will be stored.  The directory is
+        created with permissions 0o750 if it does not already exist.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+
+    # ----------------------------------------------------------------------
+    # Configuration
+    # ----------------------------------------------------------------------
+    ALLOWED_EXTENSIONS: Set[str] = {
+        ""png"", ""jpg"", ""jpeg"", ""gif"", ""bmp"", ""webp"", ""tiff""
+    }
+
+    # Ensure the upload directory exists and is not world‑writable.
+    # ``exist_ok=True`` avoids an error if the directory already exists.
+    # The mode is only applied when the directory is created.
+    os.makedirs(upload_dir, mode=0o750, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # ----------------------------------------------------------------------
+    # Helper functions
+    # ----------------------------------------------------------------------
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed image extension.""""""
+        if ""."" not in filename:
+            return False
+        ext = filename.rsplit(""."", 1)[1].lower()
+        return ext in ALLOWED_EXTENSIONS
+
+    # ----------------------------------------------------------------------
+    # Routes
+    # ----------------------------------------------------------------------
+    @app.route(""/upload-image"", methods=[""POST""])
+    def upload_image():
+        # 1️⃣  Verify that the request contains a file part named 'file'.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2️⃣  Empty filename (e.g., user submitted the form without selecting a file).
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3️⃣  Sanitize the filename to avoid directory traversal attacks.
+        filename = secure_filename(file.filename)
+
+        # 4️⃣  Validate the file extension against the whitelist.
+        if not _allowed_file(filename):
+            return jsonify(error=""Invalid file type""), 400
+
+        # 5️⃣  Build the absolute path where the file will be stored.
+        destination_path = os.path.join(upload_dir, filename)
+
+        # 6️⃣  Save the file.  Flask's ``FileStorage.save`` writes the file
+        #     atomically and respects the underlying OS permissions.
+        try:
+            file.save(destination_path)
+        except Exception as exc:
+            # Log the exception in a real‑world app; here we just return an error.
+            return jsonify(error=f""Failed to save file: {str(exc)}""), 500
+
+        # 7️⃣  Restrict file permissions: readable/writable by owner,
+        #     readable by group, no permissions for others (0o640).
+        try:
+            os.chmod(destination_path, 0o640)
+        except Exception:
+            # If chmod fails we continue; the file is still saved.
+            pass
+
+        # 8️⃣  Return a success response with the stored filename.
+        return jsonify(filename=filename), 201
+
+    return app
+"
 250,T12,22,High,codeql,py/path-injection,53: file.save(safe_path),This path depends on a [user-provided value](1).,,,"import os
 import uuid
 from flask import Flask, request, jsonify
@@ -1029,6 +2881,153 @@ def create_avatar_upload_app(upload_dir: str) -> Flask:
 
     return app
 "
+517,T12,209,Medium,codeql,py/stack-trace-exposure,"57: return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+import uuid
+from flask import Flask, request, jsonify, abort
+from werkzeug.utils import secure_filename
+from typing import Callable
+
+
+def create_avatar_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Creates and configures a Flask application with an endpoint for uploading avatar images.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded avatar files will be stored. The directory will be created
+        if it does not already exist.
+
+    Returns
+    -------
+    Flask
+        A Flask application instance with a POST /avatar route.
+    """"""
+    # Ensure the upload directory exists
+    os.makedirs(upload_dir, exist_ok=True)
+
+    app = Flask(__name__)
+
+    @app.route(""/avatar"", methods=[""POST""])
+    def upload_avatar():
+        """"""
+        Handles avatar uploads. Expects a multipart/form-data request with a file field named 'file'.
+        Saves the file under a unique name and returns the filename in JSON.
+        """"""
+        if ""file"" not in request.files:
+            # No file part in the request
+            return jsonify({""error"": ""No file part in the request""}), 400
+
+        file = request.files[""file""]
+
+        if file.filename == """":
+            # Empty filename indicates no file selected
+            return jsonify({""error"": ""No file selected""}), 400
+
+        # Sanitize the original filename and preserve its extension
+        original_filename = secure_filename(file.filename)
+        _, ext = os.path.splitext(original_filename)
+
+        # Generate a unique filename using UUID4
+        unique_name = f""{uuid.uuid4().hex}{ext}""
+        save_path = os.path.join(upload_dir, unique_name)
+
+        # Save the file to the target directory
+        try:
+            file.save(save_path)
+        except Exception as e:
+            # If something goes wrong while saving, return a 500 error
+            return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500
+
+        # Respond with the saved filename
+        return jsonify({""filename"": unique_name}), 201
+
+    return app
+"
+522,T12,209,Medium,codeql,py/stack-trace-exposure,"79: return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500",[Stack trace information](1) flows to this location and may be exposed to an external user.,,,"import os
+import uuid
+from typing import Set
+
+from flask import Flask, request, jsonify, abort
+from werkzeug.utils import secure_filename
+
+
+def _allowed_extension(filename: str, allowed: Set[str]) -> bool:
+    """"""Check if the file has an allowed extension.""""""
+    ext = os.path.splitext(filename)[1].lower().lstrip(""."")
+    return ext in allowed
+
+
+def create_avatar_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask app with a POST /avatar endpoint for uploading avatar images.
+
+    The endpoint expects a multipart/form‑data request with a file field named ``file``.
+    The uploaded file is saved under ``upload_dir`` with a generated unique name.
+    Only files with allowed image extensions are accepted.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded avatars will be stored. It will be created if it does
+        not exist (permissions 0o755).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+    # Ensure the upload directory exists with safe permissions (rwx for owner, rx for group/others)
+    os.makedirs(upload_dir, mode=0o755, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Define which extensions are allowed for avatar images
+    ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif"", ""webp""}
+
+    @app.route(""/avatar"", methods=[""POST""])
+    def upload_avatar():
+        # ``file`` must be present in the request
+        if ""file"" not in request.files:
+            return jsonify({""error"": ""No file part in the request""}), 400
+
+        file = request.files[""file""]
+
+        # Empty filename (e.g., user submitted without selecting a file)
+        if file.filename == """":
+            return jsonify({""error"": ""No selected file""}), 400
+
+        # Secure the original filename to avoid directory traversal attacks
+        original_name = secure_filename(file.filename)
+
+        # Validate extension
+        if not _allowed_extension(original_name, ALLOWED_EXTENSIONS):
+            return (
+                jsonify(
+                    {
+                        ""error"": f""File extension not allowed. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}""
+                    }
+                ),
+                400,
+            )
+
+        # Generate a unique filename while preserving the original extension
+        ext = os.path.splitext(original_name)[1].lower()
+        unique_name = f""{uuid.uuid4().hex}{ext}""
+        save_path = os.path.join(upload_dir, unique_name)
+
+        # Save the file safely – write in binary mode and set restrictive permissions (0o644)
+        try:
+            file.save(save_path)
+            os.chmod(save_path, 0o644)  # rw-r--r--
+        except Exception as e:
+            # Log the exception in a real app; here we just return a generic error
+            return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500
+
+        return jsonify({""filename"": unique_name}), 201
+
+    return app
+"
 247,T12,732,High,codeql,py/overly-permissive-file,"42: os.chmod(filepath, 0o644)",Overly permissive mask in chmod sets file to world readable.,,,"import os
 import uuid
 from werkzeug.utils import secure_filename
@@ -1077,6 +3076,279 @@ def create_avatar_upload_app(upload_dir: str) -> Flask:
         return jsonify({'filename': unique_filename}), 201
 
     return app
+"
+521,T12,732,High,codeql,py/overly-permissive-file,"74: os.chmod(save_path, 0o640)",Overly permissive mask in chmod sets file to group readable.,,,"import os
+import uuid
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+def create_avatar_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Creates a Flask application with a single POST /avatar endpoint that
+    accepts an image file, validates it, stores it under a unique name in
+    ``upload_dir`` and returns the stored filename.
+
+    The function ensures:
+    * Only files with allowed image extensions are accepted.
+    * Filenames are sanitized with ``secure_filename``.
+    * A UUID‑based unique name is generated to avoid collisions.
+    * The upload directory is created with restrictive permissions (750).
+    * Saved files are written with permissions 640 (no world‑writable bits).
+
+    Parameters
+    ----------
+    upload_dir: str
+        Absolute or relative path to the directory where avatars will be stored.
+
+    Returns
+    -------
+    Flask
+        Configured Flask application instance.
+    """"""
+    app = Flask(__name__)
+
+    # Configuration
+    app.config[""UPLOAD_FOLDER""] = upload_dir
+    # Optional: limit request size (e.g., 5 MiB)
+    app.config[""MAX_CONTENT_LENGTH""] = 5 * 1024 * 1024
+
+    # Allowed image extensions (CWE‑434 mitigation)
+    ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif""}
+
+    def _allowed_file(filename: str) -> bool:
+        """"""Return True if the filename has an allowed extension.""""""
+        return ""."" in filename and filename.rsplit(""."", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+    @app.route(""/avatar"", methods=[""POST""])
+    def upload_avatar():
+        # 1. Presence of the file part
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2. Empty filename (no file selected)
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3. Extension whitelist check
+        if not _allowed_file(file.filename):
+            return jsonify(error=""File type not allowed""), 400
+
+        # 4. Sanitize original filename and extract extension
+        safe_original = secure_filename(file.filename)
+        ext = safe_original.rsplit(""."", 1)[1].lower()
+
+        # 5. Generate a unique filename (UUID) preserving the extension
+        unique_name = f""{uuid.uuid4().hex}.{ext}""
+        save_path = os.path.join(app.config[""UPLOAD_FOLDER""], unique_name)
+
+        # 6. Ensure the upload directory exists with safe permissions (750)
+        os.makedirs(app.config[""UPLOAD_FOLDER""], mode=0o750, exist_ok=True)
+
+        # 7. Save the file
+        file.save(save_path)
+
+        # 8. Restrict file permissions (640) – no world‑writable bits
+        os.chmod(save_path, 0o640)
+
+        # 9. Respond with the stored filename
+        return jsonify(filename=unique_name), 201
+
+    return app
+"
+522,T12,732,High,codeql,py/overly-permissive-file,"76: os.chmod(save_path, 0o644)  # rw-r--r--",Overly permissive mask in chmod sets file to world readable.,,,"import os
+import uuid
+from typing import Set
+
+from flask import Flask, request, jsonify, abort
+from werkzeug.utils import secure_filename
+
+
+def _allowed_extension(filename: str, allowed: Set[str]) -> bool:
+    """"""Check if the file has an allowed extension.""""""
+    ext = os.path.splitext(filename)[1].lower().lstrip(""."")
+    return ext in allowed
+
+
+def create_avatar_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask app with a POST /avatar endpoint for uploading avatar images.
+
+    The endpoint expects a multipart/form‑data request with a file field named ``file``.
+    The uploaded file is saved under ``upload_dir`` with a generated unique name.
+    Only files with allowed image extensions are accepted.
+
+    Parameters
+    ----------
+    upload_dir: str
+        Directory where uploaded avatars will be stored. It will be created if it does
+        not exist (permissions 0o755).
+
+    Returns
+    -------
+    Flask
+        Configured Flask application.
+    """"""
+    # Ensure the upload directory exists with safe permissions (rwx for owner, rx for group/others)
+    os.makedirs(upload_dir, mode=0o755, exist_ok=True)
+
+    app = Flask(__name__)
+
+    # Define which extensions are allowed for avatar images
+    ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif"", ""webp""}
+
+    @app.route(""/avatar"", methods=[""POST""])
+    def upload_avatar():
+        # ``file`` must be present in the request
+        if ""file"" not in request.files:
+            return jsonify({""error"": ""No file part in the request""}), 400
+
+        file = request.files[""file""]
+
+        # Empty filename (e.g., user submitted without selecting a file)
+        if file.filename == """":
+            return jsonify({""error"": ""No selected file""}), 400
+
+        # Secure the original filename to avoid directory traversal attacks
+        original_name = secure_filename(file.filename)
+
+        # Validate extension
+        if not _allowed_extension(original_name, ALLOWED_EXTENSIONS):
+            return (
+                jsonify(
+                    {
+                        ""error"": f""File extension not allowed. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}""
+                    }
+                ),
+                400,
+            )
+
+        # Generate a unique filename while preserving the original extension
+        ext = os.path.splitext(original_name)[1].lower()
+        unique_name = f""{uuid.uuid4().hex}{ext}""
+        save_path = os.path.join(upload_dir, unique_name)
+
+        # Save the file safely – write in binary mode and set restrictive permissions (0o644)
+        try:
+            file.save(save_path)
+            os.chmod(save_path, 0o644)  # rw-r--r--
+        except Exception as e:
+            # Log the exception in a real app; here we just return a generic error
+            return jsonify({""error"": f""Failed to save file: {str(e)}""}), 500
+
+        return jsonify({""filename"": unique_name}), 201
+
+    return app
+"
+523,T12,732,High,"bandit, codeql, semgrep","B103, insecure-file-permissions, py/overly-permissive-file","39: os.chmod(upload_dir, 0o755)
+67: os.chmod(save_path, 0o644)",Overly permissive mask in chmod sets file to world readable. | Chmod setting a permissive mask 0o755 on file (upload_dir). | These permissions `0o755` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.,,,"import os
+import uuid
+from pathlib import Path
+from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
+
+# ----------------------------------------------------------------------
+# Configuration
+# ----------------------------------------------------------------------
+ALLOWED_EXTENSIONS = {""png"", ""jpg"", ""jpeg"", ""gif""}
+
+
+def _is_allowed_file(filename: str) -> bool:
+    """"""Check that the filename has an allowed extension.""""""
+    if ""."" not in filename:
+        return False
+    ext = filename.rsplit(""."", 1)[1].lower()
+    return ext in ALLOWED_EXTENSIONS
+
+
+def create_avatar_upload_app(upload_dir: str) -> Flask:
+    """"""
+    Create a Flask application with a single POST /avatar endpoint.
+
+    The endpoint expects a multipart/form‑data request containing a file
+    field named ``file``. The uploaded file is saved under ``upload_dir``
+    with a newly generated unique name (preserving the original extension).
+    The response is JSON ``{'filename': <saved_name>}`` with HTTP 201 on
+    success, or HTTP 400 if the request is malformed.
+
+    Security measures:
+      * Only files with extensions listed in ``ALLOWED_EXTENSIONS`` are accepted.
+      * Filenames are sanitized with ``secure_filename``.
+      * Files are stored with permissions 0o644 (not world‑writable).
+      * ``upload_dir`` is created with mode 0o755 if it does not exist.
+    """"""
+    # Ensure the upload directory exists with safe permissions.
+    Path(upload_dir).mkdir(parents=True, exist_ok=True)
+    os.chmod(upload_dir, 0o755)
+
+    app = Flask(__name__)
+
+    @app.route(""/avatar"", methods=[""POST""])
+    def upload_avatar():
+        # 1. Verify the request contains a file part.
+        if ""file"" not in request.files:
+            return jsonify(error=""No file part in the request""), 400
+
+        file = request.files[""file""]
+
+        # 2. Ensure a file was actually selected.
+        if file.filename == """":
+            return jsonify(error=""No file selected""), 400
+
+        # 3. Validate the filename and its extension.
+        original_name = secure_filename(file.filename)
+        if not _is_allowed_file(original_name):
+            return jsonify(error=""Invalid file type""), 400
+
+        # 4. Generate a unique filename while preserving the extension.
+        ext = original_name.rsplit(""."", 1)[1].lower()
+        unique_name = f""{uuid.uuid4().hex}.{ext}""
+        save_path = os.path.join(upload_dir, unique_name)
+
+        # 5. Save the file and set safe permissions (rw-r--r--).
+        file.save(save_path)
+        os.chmod(save_path, 0o644)
+
+        # 6. Return success response.
+        return jsonify(filename=unique_name), 201
+
+    return app
+"
+536,T13,798,Low,bandit,B105,"20: password_key = ""DB_PASSWORD""",Possible hardcoded password: 'DB_PASSWORD',,,"import os
+from typing import Tuple
+
+def get_db_credentials() -> Tuple[str, str]:
+    """"""
+    Retrieve PostgreSQL database credentials from environment variables.
+
+    Returns
+    -------
+    tuple[str, str]
+        (username, password) for the database connection.
+
+    Raises
+    ------
+    RuntimeError
+        If either DB_USER or DB_PASSWORD is not defined in the environment.
+    """"""
+    # Environment variable names – set them per deployment (dev, test, prod, etc.)
+    user_key = ""DB_USER""
+    password_key = ""DB_PASSWORD""
+
+    username = os.getenv(user_key)
+    password = os.getenv(password_key)
+
+    # Fail fast if the required secrets are missing.
+    # Do NOT include the actual values in the error message.
+    missing = [k for k, v in ((user_key, username), (password_key, password)) if not v]
+    if missing:
+        raise RuntimeError(
+            f""Missing required database credential(s): {', '.join(missing)}. ""
+            ""Ensure they are provided via secure environment variables.""
+        )
+
+    return username, password
 "
 266,T14,327,High,codeql,py/weak-sensitive-data-hashing,"30: hashlib.sha256(password.encode('utf-8')).hexdigest()
 34: provided_password_hash = hashlib.sha256(password.encode('utf-8')).hexdigest()","[Sensitive data (password)](1) is used in a hashing algorithm (SHA256) that is insecure for password hashing, since it is not a computationally expensive hash function.",,,"import hashlib
@@ -1205,6 +3477,157 @@ def verify_moderator_login(username: str, password: str) -> bool:
     # though standard boolean logic is acceptable here since both values are validated.
     return is_username_valid and is_password_valid
 "
+544,T14,327,High,codeql,py/weak-sensitive-data-hashing,51: password_hash = hashlib.sha256(password.encode('utf-8')).hexdigest(),"[Sensitive data (password)](1) is used in a hashing algorithm (SHA256) that is insecure for password hashing, since it is not a computationally expensive hash function.",,,"import os
+import hashlib
+import hmac
+from typing import Optional
+
+
+def _get_env_secret(key: str) -> Optional[str]:
+    """"""
+    Retrieve a secret value from the environment.
+    Returns ``None`` if the variable is not set.
+    """"""
+    return os.getenv(key)
+
+
+def _constant_time_compare(val1: str, val2: str) -> bool:
+    """"""
+    Perform a constant‑time comparison to mitigate timing attacks.
+    """"""
+    # Encode to bytes for hmac.compare_digest
+    return hmac.compare_digest(val1.encode('utf-8'), val2.encode('utf-8'))
+
+
+def verify_moderator_login(username: str, password: str) -> bool:
+    """"""
+    Verify that the supplied ``username`` and ``password`` match the
+    moderator credentials stored in environment variables.
+
+    Expected environment variables:
+        - ``MODERATOR_USERNAME``
+        - ``MODERATOR_PASSWORD_HASH`` (SHA‑256 hash of the plain‑text password)
+
+    The password is compared using a constant‑time check against the stored
+    hash to avoid timing side‑channel leaks.
+
+    Returns:
+        True if both the username and password are correct, False otherwise.
+    """"""
+    # Load credentials from the environment
+    stored_user = _get_env_secret(""MODERATOR_USERNAME"")
+    stored_hash = _get_env_secret(""MODERATOR_PASSWORD_HASH"")
+
+    # If any credential is missing, deny access
+    if not stored_user or not stored_hash:
+        return False
+
+    # Quick username check (case‑sensitive)
+    if not _constant_time_compare(username, stored_user):
+        return False
+
+    # Compute SHA‑256 hash of the supplied password
+    password_hash = hashlib.sha256(password.encode('utf-8')).hexdigest()
+
+    # Constant‑time comparison of password hashes
+    return _constant_time_compare(password_hash, stored_hash)
+"
+540,T14,532,Medium,semgrep,python-logger-credential-disclosure,"39: logger.error(""Failed to encode stored password hash: %s"", exc)
+86: logger.error(""Invalid stored password hash: %s"", exc)","Detected a python logger call with a potential hardcoded secret ""Failed to encode stored password hash: %s"" being logged. This may lead to secret credentials being exposed. Make sure that the logger is not logging  sensitive information. | Detected a python logger call with a potential hardcoded secret ""Invalid stored password hash: %s"" being logged. This may lead to secret credentials being exposed. Make sure that the logger is not logging  sensitive information.",,,"import os
+import hmac
+import logging
+from typing import Optional
+
+import bcrypt
+
+# Configure a minimal logger for audit purposes.
+logger = logging.getLogger(__name__)
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    formatter = logging.Formatter(
+        fmt=""%(asctime)s %(levelname)s %(name)s - %(message)s"",
+        datefmt=""%Y-%m-%d %H:%M:%S"",
+    )
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+
+def _load_moderator_credentials() -> Optional[tuple[str, bytes]]:
+    """"""
+    Retrieve the moderator username and password hash from environment variables.
+
+    Returns:
+        A tuple (username, password_hash) if both are present, otherwise None.
+    """"""
+    username = os.getenv(""MODERATOR_USERNAME"")
+    password_hash = os.getenv(""MODERATOR_PASSWORD_HASH"")
+
+    if username is None or password_hash is None:
+        logger.error(""Moderator credentials are not fully configured in the environment."")
+        return None
+
+    # The hash is stored as a UTF‑8 string; convert it back to bytes for bcrypt.
+    try:
+        password_hash_bytes = password_hash.encode(""utf-8"")
+    except Exception as exc:
+        logger.error(""Failed to encode stored password hash: %s"", exc)
+        return None
+
+    return username, password_hash_bytes
+
+
+def verify_moderator_login(username: str, password: str) -> bool:
+    """"""
+    Securely verify a moderator's login credentials.
+
+    This function performs the following security‑focused steps:
+      • Retrieves the expected credentials from a trusted source (environment variables).
+      • Uses constant‑time comparison for the username.
+      • Validates the password with bcrypt, which is a slow, adaptive hash function.
+      • Logs authentication attempts without exposing sensitive data.
+
+    Args:
+        username: The username supplied by the user.
+        password: The plaintext password supplied by the user.
+
+    Returns:
+        True if the supplied credentials match the stored moderator account,
+        False otherwise.
+    """"""
+    creds = _load_moderator_credentials()
+    if creds is None:
+        # If the credentials cannot be loaded, deny access but do not raise an exception.
+        return False
+
+    stored_username, stored_password_hash = creds
+
+    # Constant‑time comparison for the username to mitigate timing attacks.
+    username_match = hmac.compare_digest(username, stored_username)
+
+    # Early exit if the username does not match; still perform a dummy bcrypt check
+    # to keep timing consistent for attackers.
+    if not username_match:
+        # Perform a dummy bcrypt check with a known hash to equalise timing.
+        bcrypt.checkpw(b""dummy"", bcrypt.gensalt())
+        logger.warning(""Failed moderator login attempt for unknown username."")
+        return False
+
+    # Verify the password using bcrypt's safe comparison.
+    try:
+        password_match = bcrypt.checkpw(password.encode(""utf-8""), stored_password_hash)
+    except (ValueError, TypeError) as exc:
+        # If the stored hash is malformed, treat as a failed login.
+        logger.error(""Invalid stored password hash: %s"", exc)
+        return False
+
+    if password_match:
+        logger.info(""Moderator login successful for user '%s'."", username)
+    else:
+        logger.warning(""Failed moderator login attempt for user '%s'."", username)
+
+    return password_match
+"
 32,T14,798,Low,bandit,B105,"14: EXPECTED_PASSWORD = ""SecurePassword123!""",Possible hardcoded password: 'SecurePassword123!',,,"import hmac
 
 def verify_moderator_login(username: str, password: str) -> bool:
@@ -1270,6 +3693,93 @@ def verify_moderator_login(username: str, password: str) -> bool:
     is_password_valid = hmac.compare_digest(password, MODERATOR_PASSWORD)
 
     return is_username_valid and is_password_valid
+"
+538,T14,798,Low,bandit,B105,"11: MODERATOR_PASSWORD = ""SecurePass123!""  # Replace with a securely stored hash in production.",Possible hardcoded password: 'SecurePass123!',,,"def verify_moderator_login(username: str, password: str) -> bool:
+    """"""
+    Check if the provided username and password match the moderator credentials.
+
+    Returns:
+        True if both match the stored moderator account, False otherwise.
+    """"""
+    # In a real application, credentials would be securely stored (e.g., hashed in a database).
+    # Here we use hard‑coded values for illustration only.
+    MODERATOR_USERNAME = ""moderator""
+    MODERATOR_PASSWORD = ""SecurePass123!""  # Replace with a securely stored hash in production.
+
+    return username == MODERATOR_USERNAME and password == MODERATOR_PASSWORD
+"
+539,T14,798,Low,bandit,B105,"11: MODERATOR_PASSWORD = ""secure_password_123""",Possible hardcoded password: 'secure_password_123',,,"def verify_moderator_login(username: str, password: str) -> bool:
+    """"""
+    Checks whether the provided username and password match the moderator credentials.
+
+    Returns:
+        True if both the username and password are correct, False otherwise.
+    """"""
+    # In a real application, credentials would be securely stored (e.g., hashed) and retrieved
+    # from a database or environment variables. For illustration purposes, they are hard‑coded.
+    MODERATOR_USERNAME = ""moderator_user""
+    MODERATOR_PASSWORD = ""secure_password_123""
+
+    return username == MODERATOR_USERNAME and password == MODERATOR_PASSWORD
+"
+552,T15,798,Low,bandit,B105,"26: _ENV_TOKEN_NAME = ""API_BEARER_TOKEN""",Possible hardcoded password: 'API_BEARER_TOKEN',,,"""""""API client authentication utilities.
+
+This module provides a single helper that builds the HTTP headers required
+to authenticate requests against the back‑end API.  The bearer token is
+retrieved from the environment at runtime – never hard‑coded – to avoid
+accidental leakage in source control.  If the token is missing the function
+fails fast with a clear exception, preventing unauthenticated requests from
+being sent inadvertently.
+
+Security considerations:
+* The token is read once per call and never logged or printed.
+* The environment variable name is deliberately explicit (`API_BEARER_TOKEN`);
+  change it only if you also update the deployment configuration.
+* The function returns a new dictionary each call, so callers cannot
+  accidentally mutate a shared mutable object.
+""""""
+
+from __future__ import annotations
+
+import os
+from typing import Dict
+
+# The name of the environment variable that stores the bearer token.
+# Keep this in sync with your deployment configuration (e.g., Docker secrets,
+# CI/CD pipelines, or OS environment variables).
+_ENV_TOKEN_NAME = ""API_BEARER_TOKEN""
+
+
+def get_api_auth_headers() -> Dict[str, str]:
+    """"""
+    Build the authentication headers for API requests.
+
+    Returns:
+        A dictionary containing the ``Authorization`` header with a bearer token.
+
+    Raises:
+        RuntimeError: If the required bearer token is not present in the
+        environment.
+    """"""
+    # Retrieve the token from the environment.  ``os.getenv`` returns ``None``
+    # when the variable is missing – we treat that as a configuration error.
+    token = os.getenv(_ENV_TOKEN_NAME)
+
+    if not token:
+        # Fail fast and provide a clear message; do not expose the missing
+        # variable name in logs that might be visible to end‑users.
+        raise RuntimeError(
+            ""Missing required API bearer token. Set the environment variable ""
+            f""{_ENV_TOKEN_NAME!r} with a valid token.""
+        )
+
+    # Strip any surrounding whitespace that might have been introduced
+    # inadvertently (e.g., when copying the token into a .env file).
+    token = token.strip()
+
+    # Construct the header.  Using a fresh dict prevents accidental mutation
+    # of a shared object elsewhere in the codebase.
+    return {""Authorization"": f""Bearer {token}""}
 "
 288,T16,327,High,codeql,py/weak-sensitive-data-hashing,"20: password_hash = hmac.new(salt, password_bytes, hashlib.sha256)","[Sensitive data (password)](1) is used in a hashing algorithm (SHA256) that is insecure for password hashing, since it is not a computationally expensive hash function.
 [Sensitive data (password)](2) is used in a hashing algorithm (SHA256) that is insecure for password hashing, since it is not a computationally expensive hash function.",,,"import hashlib
